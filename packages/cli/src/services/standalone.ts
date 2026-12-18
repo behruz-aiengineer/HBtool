@@ -3,6 +3,7 @@ import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Deferred, Effect, Schema, Stream } from "effect"
 import { ChildProcess, ChildProcessSpawner } from "effect/process"
 import { randomBytes } from "node:crypto"
+import { launchDirectory } from "../launch-directory"
 import { selfCommand } from "../util/process"
 
 const Ready = Schema.Struct({ url: Schema.String })
@@ -12,7 +13,7 @@ type Options = {
   readonly command?: ReadonlyArray<string>
 }
 
-const startupDirectory = process.cwd()
+const startupDirectory = launchDirectory()
 
 function command(password: string, options: Options) {
   const [executable, ...args] = options.command ?? [...selfCommand(), "serve"]

@@ -7,6 +7,7 @@ import { LocationNotFoundError, InvalidRequestError } from "@opencode/protocol/e
 import { Effect, Layer, Schema } from "effect"
 import { HttpServerRequest } from "effect/http"
 import { HttpApiMiddleware } from "effect/http-api"
+import path from "node:path"
 import { missingSession } from "./handlers/session-error"
 
 export type LocationServices = Layer.Success<ReturnType<(typeof LocationServiceMap.Service)["get"]>>
@@ -56,9 +57,14 @@ export const sessionInfo = Effect.fnUntraced(function* (sessions: Session.Interf
 
 export function requestRef(request: HttpServerRequest.HttpServerRequest): Location.Ref {
   const query = new URL(request.url, "http://localhost").searchParams
+  // The HBTool launcher still runs Bun with `--cwd` for module resolution, so
+  // the server's own cwd is the source package. The caller's directory travels
+  // as an explicit, validated location instead.
+  const launched = process.env.HBTOOL_LAUNCH_CWD
+  const fallback = launched !== undefined && path.isAbsolute(launched) ? launched : process.cwd()
   const directory =
     query.get("location[directory]") ||
-    (request.headers["x-opencode-directory"] ? decode(request.headers["x-opencode-directory"]) : process.cwd())
+    (request.headers["x-opencode-directory"] ? decode(request.headers["x-opencode-directory"]) : fallback)
   return Location.Ref.make({
     directory: AbsolutePath.make(directory),
   })

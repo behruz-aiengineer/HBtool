@@ -7,6 +7,7 @@ import { readStdin } from "./util/io"
 import { createMiniHost, INTERACTIVE_INPUT_ERROR, usingInteractiveStdin } from "./mini-host"
 import { parseSessionTargetModel, resolveSessionTarget, type SessionTargetPreparation } from "./session-target"
 import { Env } from "./env"
+import { launchDirectory } from "./launch-directory"
 
 export type MiniCommandInput = {
   server: {
@@ -202,7 +203,7 @@ function validate(input: MiniCommandInput) {
 }
 
 function localDirectory(): string {
-  const root = process.env.PWD ?? process.cwd()
+  const root = launchDirectory()
   try {
     process.chdir(root)
     return process.cwd()

@@ -35,8 +35,16 @@ export function sortModelOptions<
   })
 }
 
-export function isFreeModel(model: { cost: ReadonlyArray<{ input: number }> }) {
-  return model.cost.length > 0 && model.cost.every((cost) => cost.input === 0)
+export function isFreeModel(model: { cost: ReadonlyArray<{ input: number; output: number; cache: { read: number; write: number } }> }) {
+  if (model.cost.length === 0) return false
+  return model.cost.every(
+    (cost) => cost.input === 0 && cost.output === 0 && cost.cache.read === 0 && cost.cache.write === 0,
+  )
+}
+
+/** HBTool only offers OpenCode Zen and custom providers, whatever the server registry currently holds. */
+export function isEligibleProvider(providerID: string) {
+  return providerID === "opencode" || providerID.startsWith("custom-")
 }
 
 /** The favorite marker. A styled span keeps its color on the highlighted row, where plain trailing text turns secondary. */

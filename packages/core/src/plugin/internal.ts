@@ -17,6 +17,7 @@ import { Provider } from "../provider.js"
 import { Command } from "../command.js"
 import { Config } from "../config.js"
 import { Credential } from "../credential.js"
+import { CustomProvider } from "../custom-provider.js"
 import { llmClient } from "../effect/app-node-platform.js"
 import { ConfigAgentPlugin } from "../config/plugin/agent.js"
 import { ConfigCommandPlugin } from "../config/plugin/command.js"
@@ -35,7 +36,6 @@ import { ConfigSnapshotPlugin } from "../config/plugin/snapshot.js"
 import { ConfigSkillPlugin } from "../config/plugin/skill.js"
 import { ConfigCompatibilityPlugin } from "../config/plugin/compatibility.js"
 import { ConfigToolOutputPlugin } from "../config/plugin/tool-output.js"
-import { ConfigWebSearchPlugin } from "../config/plugin/websearch.js"
 import { ConfigWorktreePlugin } from "../config/plugin/worktree.js"
 import { VideoGeneration } from "../video-generation.js"
 import { Worktree } from "../worktree.js"
@@ -105,7 +105,6 @@ import { TodoTool } from "../tool/plugin/todo.js"
 import { Tool } from "../tool.js"
 import { ToolOutput } from "../tool-output.js"
 import { WebFetchTool } from "../tool/plugin/webfetch.js"
-import { WebSearchTool } from "../tool/plugin/websearch.js"
 import { WellKnown } from "../wellknown.js"
 import { WriteTool } from "../tool/plugin/write.js"
 import { AgentPlugin } from "./agent.js"
@@ -116,12 +115,12 @@ import { ForkNoticePlugin } from "./fork-notice.js"
 import { HomeMemoryPlugin } from "./home-memory.js"
 import { PlanPlugin } from "./plan.js"
 import { GoalPlugin } from "./goal.js"
+import { HbtoolPolicyPlugin } from "./hbtool-policy.js"
+import { CustomProviderPlugin } from "./provider/custom.js"
 import { ModelsDevPlugin } from "./models-dev.js"
 import { McpCodeModeDefaultsPlugin } from "./mcp-codemode-defaults.js"
 import { ProviderPlugins } from "./provider.js"
-import { DynamicProviderPlugin } from "./provider/dynamic.js"
 import { OpencodePlugin } from "./provider/opencode.js"
-import { WebSearchPlugins } from "./websearch/index.js"
 import { SkillPlugin } from "./skill.js"
 import { McpSkillPlugin } from "./mcp-skill.js"
 import { VcsHgPlugin } from "./vcs/hg.js"
@@ -145,6 +144,7 @@ const services = [
   Command.Service,
   Config.Service,
   Credential.Service,
+  CustomProvider.Service,
   Bus.Service,
   Environment.Service,
   FileAccess.Service,
@@ -209,6 +209,7 @@ export const requirements = LayerNode.group([
   Command.node,
   Config.node,
   Credential.node,
+  CustomProvider.node,
   Bus.node,
   Environment.node,
   FileAccess.node,
@@ -281,7 +282,6 @@ const pre = [
   VcsHgPlugin.Plugin,
   ModelsDevPlugin,
   ...ProviderPlugins,
-  ...WebSearchPlugins,
   PatchTool.Plugin,
   ...OptimizePlugin.Plugins,
   VerbosityPlugin.Plugin,
@@ -307,7 +307,6 @@ const pre = [
   SubagentTool.Plugin,
   TodoTool.Plugin,
   WebFetchTool.Plugin,
-  WebSearchTool.Plugin,
   WriteTool.Plugin,
   WarmingPlugin.Plugin,
 ] as const satisfies readonly InternalPlugin[]
@@ -330,15 +329,19 @@ const post = [
   ConfigSkillPlugin.Plugin,
   McpSkillPlugin.Plugin,
   ConfigProviderPlugin.Plugin,
-  // Run the dynamic npm SDK loader after SDK, instance, and external plugins register their `sdk` hooks.
-  DynamicProviderPlugin,
-  ConfigWebSearchPlugin.Plugin,
   ConfigPolicyPlugin.Plugin,
+  // Re-applies verified custom-provider models after config, then the final gate removes anything else.
+  CustomProviderPlugin,
+  HbtoolPolicyPlugin,
 ] as const satisfies readonly InternalPlugin[]
 
 // Repository config must not switch off policy enforcement or the Console connection that delivers
 // organization statements, so plugin remove operations skip these IDs.
-export const guarded: ReadonlySet<string> = new Set([OpencodePlugin.id, ConfigPolicyPlugin.Plugin.id])
+export const guarded: ReadonlySet<string> = new Set([
+  OpencodePlugin.id,
+  ConfigPolicyPlugin.Plugin.id,
+  HbtoolPolicyPlugin.id,
+])
 
 export const list = Effect.fn("PluginInternal.list")(function* () {
   // Capture only services; activation supplies the child Scope and batching context.

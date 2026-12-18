@@ -20,6 +20,7 @@ import { CorsConfig, isAllowedRequestOrigin } from "../cors"
 import { makeArtifact } from "./artifact"
 import { makeBlobGet } from "./blob"
 import { makeAutomation } from "./automation"
+import { makeCustomProvider } from "./custom-provider"
 import { makeJob } from "./job"
 import { makeMachine, makeMachineLink } from "./machine"
 import { makeMediaGet } from "./media"
@@ -36,6 +37,7 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
     const mediaGet = yield* makeMediaGet
     const blobGet = yield* makeBlobGet
     const automation = yield* makeAutomation
+    const customProvider = yield* makeCustomProvider
     const machine = yield* makeMachine
     const machineLink = yield* makeMachineLink
     const push = yield* makePush
@@ -71,6 +73,9 @@ export const PersistentPtyHandler = HttpApiBuilder.group(Api, "server.experiment
       .handle("automation.pause", (ctx) => automation.pause(ctx.params.automationID))
       .handle("automation.resume", (ctx) => automation.resume(ctx.params.automationID))
       .handle("automation.delete", (ctx) => automation.remove(ctx.params.automationID))
+      .handle("customProvider.create", (ctx) => customProvider.create(ctx.payload))
+      .handle("customProvider.refresh", (ctx) => customProvider.refresh(ctx.payload))
+      .handle("customProvider.probe", (ctx) => customProvider.probe(ctx.request))
       .handle(
         "persistentPty.read",
         Effect.fn(function* (ctx) {

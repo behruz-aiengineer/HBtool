@@ -2675,6 +2675,50 @@ export type ExperimentalPushSettingsSetOperation<E = never> = (
   input: ExperimentalPushSettingsSetInput,
 ) => Effect.Effect<ExperimentalPushSettingsSetOutput, E>
 
+export type ExperimentalCustomProviderCreateInput = {
+  readonly name: string
+  readonly baseURL: string
+  readonly apiKey: string
+}
+export type ExperimentalCustomProviderCreateOutput = {
+  readonly integrationID: string
+  readonly credentialID: string
+  readonly modelCount: number
+  readonly error?: string | undefined
+}
+export type ExperimentalCustomProviderCreateOperation<E = never> = (
+  input: ExperimentalCustomProviderCreateInput,
+) => Effect.Effect<ExperimentalCustomProviderCreateOutput, E>
+
+export type ExperimentalCustomProviderRefreshInput = { readonly integrationID: string }
+export type ExperimentalCustomProviderRefreshOutput = {
+  readonly integrationID: string
+  readonly modelCount: number
+  readonly error?: string | undefined
+}
+export type ExperimentalCustomProviderRefreshOperation<E = never> = (
+  input: ExperimentalCustomProviderRefreshInput,
+) => Effect.Effect<ExperimentalCustomProviderRefreshOutput, E>
+
+export type ExperimentalCustomProviderProbeInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+export type ExperimentalCustomProviderProbeOutput =
+  | { readonly type: "started"; readonly total: number; readonly workers: number }
+  | {
+      readonly type: "probe"
+      readonly providerID: Provider.ID
+      readonly providerName: string
+      readonly modelID: string
+      readonly name: string
+      readonly ok: boolean
+      readonly reason?: string | undefined
+    }
+  | { readonly type: "finished"; readonly total: number; readonly passed: number }
+export type ExperimentalCustomProviderProbeOperation<E = never> = (
+  input?: ExperimentalCustomProviderProbeInput,
+) => Stream.Stream<ExperimentalCustomProviderProbeOutput, E>
+
 export interface ExperimentalApi<E = never> {
   readonly persistentPty: {
     readonly read: ExperimentalPersistentPtyReadOperation<E>
@@ -2726,6 +2770,11 @@ export interface ExperimentalApi<E = never> {
       readonly remove: ExperimentalPushSessionRemoveOperation<E>
     }
     readonly settings: { readonly set: ExperimentalPushSettingsSetOperation<E> }
+  }
+  readonly customProvider: {
+    readonly create: ExperimentalCustomProviderCreateOperation<E>
+    readonly refresh: ExperimentalCustomProviderRefreshOperation<E>
+    readonly probe: ExperimentalCustomProviderProbeOperation<E>
   }
 }
 

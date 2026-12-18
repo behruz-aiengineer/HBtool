@@ -7,6 +7,10 @@ export function selfCommand() {
   if (runtime !== "bun" && runtime !== "node" && runtime !== "nodejs") return [process.execPath]
   if (!entrypoint) throw new Error("Failed to resolve CLI entrypoint")
   if (runtime === "node" || runtime === "nodejs") return [process.execPath, ...nodeFlags(), entrypoint]
+  // The launcher runs Bun with --cwd so modules resolve from the package. Child
+  // processes must keep that setting even when their own cwd is the user's project.
+  const bootstrap = ["bootstrap.ts", "bootstrap.js"].includes(path.basename(entrypoint))
+  if (bootstrap) return [process.execPath, "--cwd", path.dirname(path.dirname(entrypoint)), entrypoint]
   return [process.execPath, entrypoint]
 }
 

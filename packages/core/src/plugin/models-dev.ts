@@ -6,6 +6,7 @@ import { Effect, Stream } from "effect"
 import { Bus } from "../bus.js"
 import { Config } from "../config.js"
 import { Flag } from "../flag.js"
+import { Hbtool } from "../hbtool.js"
 import { Model } from "../model.js"
 import { ModelsDev } from "../models-dev.js"
 
@@ -96,15 +97,22 @@ const prepared = new WeakMap<readonly ModelsDev.Snapshot[], readonly ModelsDev.S
 function snapshots(data: readonly ModelsDev.Snapshot[]) {
   const cached = prepared.get(data)
   if (cached) return cached
+  // Bundled and official builds include the Zen provider. When they do, drop every other provider
+  // and every paid, deprecated, non-text, or unpriceable Zen model here, before integrations or
+  // providers are published. The final policy plugin still gates custom catalogs and config.
+  const restricted = data.some((provider) => provider.info.id === Hbtool.PROVIDER_ID)
   const result = data
     .filter(
-      // These deprecated aliases are replaced by the canonical Azure and Google Vertex providers.
-      (provider) => provider.info.id !== "azure-cognitive-services" && provider.info.id !== "google-vertex-anthropic",
+      (provider) =>
+        // These deprecated aliases are replaced by the canonical Azure and Google Vertex providers.
+        provider.info.id !== "azure-cognitive-services" && provider.info.id !== "google-vertex-anthropic",
     )
+    .filter((provider) => !restricted || provider.info.id === Hbtool.PROVIDER_ID)
     .map((provider) => ({
       ...provider,
       models: provider.models.filter(
         (model) =>
+          (!restricted || Hbtool.isEligible(model)) &&
           model.status !== "deprecated" &&
           // Non-chat models are kept for lookups; the Model service never offers them for sessions.
           ((model.type ?? "chat") !== "chat" || Model.supportsText(model)) &&

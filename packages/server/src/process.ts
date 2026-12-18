@@ -147,7 +147,9 @@ export const start = Effect.fn("ServerProcess.start")(function* <E, R>(
     withoutParentSpan,
     Effect.catchCause((cause) => {
       if (!lifecycle || Cause.hasInterruptsOnly(cause)) return Effect.failCause(cause)
-      return status.fail.pipe(
+      const bootError = Cause.squash(cause)
+      const message = bootError instanceof Error ? bootError.message : String(bootError)
+      return status.fail(message).pipe(
         Effect.andThen(
           Scope.close(applicationScope, Exit.failCause(cause)).pipe(
             Effect.catchCause((cleanupCause) =>
@@ -239,8 +241,9 @@ const infoResponse = Effect.fnUntraced(function* (
   tmp: string,
 ) {
   const state = yield* status.current
+  const failure = state.type === "failed" ? state.error : undefined
   return HttpServerResponse.jsonUnsafe(
-    { version, pid: process.pid, urls: urls(), paths: { tmp } },
+    { version, pid: process.pid, urls: urls(), paths: { tmp }, status: state.type, error: failure },
     {
       status: state.type === "ready" ? 200 : state.type === "failed" ? 500 : 503,
       headers: state.type === "starting" || state.type === "stopping" ? { "retry-after": "1" } : undefined,

@@ -10,6 +10,7 @@ import { Bus } from "@opencode/core/bus"
 import { EventLogger } from "@opencode/core/event-logger"
 import { FileSystemSearch } from "@opencode/core/filesystem/search"
 import { Credential } from "@opencode/core/credential"
+import { CustomProvider } from "@opencode/core/custom-provider"
 import { Config } from "@opencode/core/config"
 import { PermissionSaved } from "@opencode/core/permission/saved"
 import { PtyTicket } from "@opencode/core/pty/ticket"
@@ -93,6 +94,7 @@ const applicationServiceNodes = [
   PermissionSaved.node,
   PtyTicket.node,
   Credential.node,
+  CustomProvider.node,
   WellKnown.node,
   ServerPairing.node,
   LocationServiceMap.node,

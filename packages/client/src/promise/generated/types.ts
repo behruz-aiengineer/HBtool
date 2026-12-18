@@ -378,6 +378,19 @@ export type PushLevel = "all" | "attention" | "none"
 
 export type PushRegistered = { publicKey: string }
 
+export type CustomProviderCreateResponse = {
+  integrationID: string
+  credentialID: string
+  modelCount: number
+  error?: string | undefined
+}
+
+export type CustomProviderRefreshResponse = { integrationID: string; modelCount: number; error?: string | undefined }
+
+export type ModelProbeStarted = { type: "started"; total: number; workers: number }
+
+export type ModelProbeFinished = { type: "finished"; total: number; passed: number }
+
 export type ReferenceGitSource = { type: "git"; repository: string; branch?: string }
 
 export type VcsBranch = { current?: string; default?: string }
@@ -427,6 +440,16 @@ export type LocationPublicInfo = {
 }
 
 export type ModelRef = { id: string; providerID: ProviderID; variant?: string }
+
+export type ModelProbeProbe = {
+  type: "probe"
+  providerID: ProviderID
+  providerName: string
+  modelID: string
+  name: string
+  ok: boolean
+  reason?: string | undefined
+}
 
 export type ProviderCache = { ttl?: ProviderCacheTTL; warming?: ProviderCacheWarming }
 
@@ -1131,6 +1154,8 @@ export type SessionMessageCompactionCompleted = {
 }
 
 export type SessionStatsModelUsage = { model: ModelRef; steps: number; tokens: TokenUsageInfo; cost: MoneyUSD }
+
+export type ModelProbeEvent = ModelProbeStarted | ModelProbeProbe | ModelProbeFinished
 
 export type ProviderSettings = {
   timeout?: number | false
@@ -4992,6 +5017,24 @@ export type ExperimentalPushSessionRemoveOutput = void
 export type ExperimentalPushSettingsSetInput = { readonly paused: boolean; readonly until?: number | undefined }
 
 export type ExperimentalPushSettingsSetOutput = { data: PushSettings }["data"]
+
+export type ExperimentalCustomProviderCreateInput = {
+  readonly name: string
+  readonly baseURL: string
+  readonly apiKey: string
+}
+
+export type ExperimentalCustomProviderCreateOutput = CustomProviderCreateResponse
+
+export type ExperimentalCustomProviderRefreshInput = { readonly integrationID: string }
+
+export type ExperimentalCustomProviderRefreshOutput = CustomProviderRefreshResponse
+
+export type ExperimentalCustomProviderProbeInput = {
+  readonly location?: { readonly directory?: string | undefined } | undefined
+}
+
+export type ExperimentalCustomProviderProbeOutput = ModelProbeEvent
 
 export type ShellListInput = { readonly location?: { readonly directory?: string | undefined } | undefined }
 

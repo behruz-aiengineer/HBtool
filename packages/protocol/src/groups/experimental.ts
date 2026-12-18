@@ -1,6 +1,7 @@
 import { ArtifactEndpoints } from "./artifact.js"
 import { BlobGetEndpoint } from "./blob.js"
 import { AutomationEndpoints } from "./automation.js"
+import { CustomProviderEndpoints } from "./custom-provider.js"
 import { JobEndpoints } from "./job.js"
 import { MachineEndpoints } from "./machine.js"
 import { MediaGetEndpoint } from "./media.js"
@@ -16,4 +17,5 @@ export const ExperimentalGroup = PersistentPtyGroup.add(
   ...JobEndpoints,
   ...MachineEndpoints,
   ...PushEndpoints,
+  ...CustomProviderEndpoints,
 )

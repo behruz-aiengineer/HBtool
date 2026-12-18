@@ -5,6 +5,7 @@ import { Effect, Option, Redacted } from "effect"
 import { Server as ServerFlag, Standalone as StandaloneFlag } from "../commands/commands"
 import { Env } from "../env"
 import { ServiceConfig } from "./service-config"
+import { ServiceStart } from "./service-start"
 import { Standalone } from "./standalone"
 import { errorMessage } from "../util/error"
 
@@ -87,15 +88,15 @@ export const shutdownPersistentPty = Effect.fn("cli.server-connection.shutdown-p
 })
 
 const resolveManaged = Effect.fnUntraced(function* (options: EnsureOptions, mismatch: NonNullable<Args["mismatch"]>) {
-  if (mismatch === "replace") return yield* Service.ensure(options)
-  if (mismatch === "ignore") return yield* Service.ensure({ ...options, version: undefined })
+  if (mismatch === "replace") return yield* ServiceStart.ensure(options)
+  if (mismatch === "ignore") return yield* ServiceStart.ensure({ ...options, version: undefined })
 
   const compatible = yield* Service.discover(options)
   if (compatible !== undefined) return compatible
   const existing = yield* Service.discover({ ...options, version: undefined })
   if (existing !== undefined)
     return yield* Effect.fail(new Error("Background server version does not match this client"))
-  return yield* Service.ensure(options)
+  return yield* ServiceStart.ensure(options)
 })
 
 function connectError(endpoint: Endpoint, cause: unknown) {

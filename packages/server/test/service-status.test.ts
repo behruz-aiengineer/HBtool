@@ -15,10 +15,10 @@ it.effect("moves from starting to ready", () =>
 it.effect("keeps a startup failure until shutdown", () =>
   Effect.gen(function* () {
     const status = yield* Status.make()
-    yield* status.fail
+    yield* status.fail("boom")
     yield* status.ready
-    yield* status.fail
-    expect(yield* status.current).toEqual({ type: "failed" })
+    yield* status.fail("other")
+    expect(yield* status.current).toEqual({ type: "failed", error: "boom" })
   }),
 )
 

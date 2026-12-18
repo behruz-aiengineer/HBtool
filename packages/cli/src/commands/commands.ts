@@ -4,6 +4,7 @@ import { CliFlag } from "../framework/flag"
 import { Spec } from "../framework/spec"
 import { parseServerURL } from "../services/service-urls"
 import { Updater } from "../services/updater"
+import { APP_NAME, CLI_NAME } from "@opencode/util/brand"
 
 export const PrintLogs = GlobalFlag.Setting("print-logs")({
   flag: Flag.Boolean("print-logs").pipe(
@@ -27,8 +28,6 @@ export const Server = GlobalFlag.Setting("server")({
 })
 
 const ServerFlags = [Standalone, Server] as const
-
-declare const OPENCODE_CLI_NAME: string | undefined
 
 const ServerParams = {
   standalone: Standalone.flag,
@@ -69,13 +68,13 @@ const LoginParams = {
   ),
 }
 
-const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME : "opencode", {
-  description: "OpenCode command line interface",
+const Root = Spec.make(CLI_NAME, {
+  description: `${APP_NAME} command line interface`,
   params: {
     ...ServerParams,
     ...PermissionParams,
     directory: Argument.String("directory").pipe(
-      Argument.withDescription("Directory to start OpenCode in"),
+      Argument.withDescription(`Directory to start ${APP_NAME} in`),
       Argument.optional,
     ),
     continue: Flag.Boolean("continue").pipe(
@@ -92,7 +91,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
   },
   commands: [
     Spec.make("upgrade", {
-      description: "Upgrade OpenCode to the latest or a specific version",
+      description: "Upgrade is disabled in this build",
       aliases: ["update"],
       params: {
         target: Argument.String("target").pipe(
@@ -107,7 +106,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       },
     }),
     Spec.make("uninstall", {
-      description: "Uninstall OpenCode, keeping session data, configuration, and state",
+      description: "Uninstall HBtool, keeping session data, configuration, and state",
       params: {
         dryRun: Flag.Boolean("dry-run").pipe(
           Flag.withDescription("Show what would be removed without removing"),
@@ -184,6 +183,9 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
           },
         }),
       ],
+    }),
+    Spec.make("doctor", {
+      description: "Diagnose database and background service health",
     }),
     Spec.make("auth", {
       description: "manage integrations and credentials",
@@ -417,7 +419,7 @@ const Root = Spec.make(typeof OPENCODE_CLI_NAME === "string" ? OPENCODE_CLI_NAME
       },
     }),
     Spec.make("run", {
-      description: "Run OpenCode with a message",
+      description: "Run HBtool with a message",
       globalFlags: ServerFlags,
       params: {
         message: Argument.String("message").pipe(

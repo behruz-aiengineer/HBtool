@@ -7,6 +7,7 @@ import { Model } from "./model.js"
 import { Provider } from "./provider.js"
 import { Command } from "./command.js"
 import { Config } from "./config.js"
+import { CustomProvider } from "./custom-provider.js"
 import { Flag } from "./flag.js"
 import { LayerNode } from "@opencode/util/effect/layer-node"
 import { Node } from "@opencode/util/effect/app-node"
@@ -76,6 +77,7 @@ const nodes = [
   Rpc.node,
   WebSearch.node,
   Integration.node,
+  CustomProvider.node,
   Provider.node,
   Model.node,
   ModelResolver.node,

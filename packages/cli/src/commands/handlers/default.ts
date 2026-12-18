@@ -16,6 +16,7 @@ import { Service } from "@opencode/client/effect/service"
 import { OpenCode } from "@opencode/client/promise"
 import { findSession } from "../../session-target"
 import { errorMessage } from "../../util/error"
+import path from "node:path"
 
 export default Runtime.handler(Commands, (input) =>
   Effect.gen(function* () {
@@ -34,6 +35,8 @@ export default Runtime.handler(Commands, (input) =>
           errors: [new CliError.ValidationError({ message: `No directory or command named "${requestedDirectory}"` })],
         })
       process.chdir(requestedDirectory)
+      // An explicit directory argument wins over the launcher-provided default.
+      process.env.HBTOOL_LAUNCH_CWD = path.resolve(requestedDirectory)
     }
     const preflight = UpdatePreflight.make()
     yield* Effect.addFinalizer(() => Effect.promise(() => preflight.close()))

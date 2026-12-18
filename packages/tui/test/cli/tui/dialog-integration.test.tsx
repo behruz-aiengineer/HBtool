@@ -586,3 +586,105 @@ async function renderOAuth(input: { paste?: true; newDesigns: boolean }) {
     [Symbol.asyncDispose]: async () => app.renderer.destroy(),
   }
 }
+
+test("opens the custom provider form from the connect menu", async () => {
+  await using fixture = await renderConnectMenu()
+
+  // DialogSelect focuses its filter on a timer, so keys sent before that are dropped.
+  await fixture.app.waitFor(() => fixture.app.renderer.currentFocusedEditor instanceof InputRenderable)
+  fixture.app.mockInput.pressEnter()
+
+  const frame = await fixture.app.waitForFrame((candidate) => candidate.includes("Add custom provider"))
+  expect(frame).toContain("Display name")
+  expect(frame).toContain("Base URL")
+  expect(frame).toContain("API key")
+})
+
+async function renderConnectMenu() {
+  const created = new Array<unknown>()
+  const calls = createFetch(async (url, request) => {
+    const directory = decodeURIComponent(request.headers.get("x-opencode-directory") ?? process.cwd())
+    const location = { directory, project: { id: "proj_test", directory, canonical: directory } }
+    if (url.pathname === "/api/integration")
+      return json({
+        location,
+        data: [
+          {
+            id: "openai",
+            name: "OpenAI",
+            methods: [{ type: "key", id: "api-key", label: "API key" }],
+            connections: [],
+          },
+        ],
+      })
+    if (request.method === "POST" && url.pathname === "/api/experimental/custom-provider/create") {
+      created.push(await request.json())
+      return json({ integrationID: "custom-acme", credentialID: "cred_1", modelCount: 1 })
+    }
+    return undefined
+  })
+
+  function Probe() {
+    const data = useData()
+    const dialog = useDialog()
+    onMount(() => {
+      void data.location.integration.sync().then(() => dialog.replace(() => <DialogIntegration />))
+    })
+    return null
+  }
+
+  const app = await testRender(
+    () => (
+      <TestTuiContexts>
+        <ConfigProvider config={createTuiResolvedConfig()}>
+          <Keymap.Provider>
+            <ToastProvider>
+              <ClientProvider api={createApi(calls.fetch)}>
+                <DataProvider directory={process.cwd()}>
+                  <LocationProvider>
+                    <ThemeProvider mode="dark" source={emptyThemeSource}>
+                      <DialogProvider>
+                        <Probe />
+                      </DialogProvider>
+                    </ThemeProvider>
+                  </LocationProvider>
+                </DataProvider>
+              </ClientProvider>
+            </ToastProvider>
+          </Keymap.Provider>
+        </ConfigProvider>
+      </TestTuiContexts>
+    ),
+    { width: 100, height: 30, kittyKeyboard: true },
+  )
+  app.renderer.start()
+  await app.waitForFrame((frame) => frame.includes("CustomProvider"))
+
+  return {
+    app,
+    created,
+    [Symbol.asyncDispose]: async () => app.renderer.destroy(),
+  }
+}
+
+test("submits the three custom provider fields without a model ID", async () => {
+  await using fixture = await renderConnectMenu()
+
+  await fixture.app.waitFor(() => fixture.app.renderer.currentFocusedEditor instanceof InputRenderable)
+  fixture.app.mockInput.pressEnter()
+  await fixture.app.waitFor(() => fixture.app.renderer.currentFocusedEditor instanceof TextareaRenderable)
+
+  await fixture.app.mockInput.typeText("Acme")
+  fixture.app.mockInput.pressEnter()
+  await fixture.app.waitFor(() => fixture.app.renderer.currentFocusedEditor instanceof TextareaRenderable)
+
+  await fixture.app.mockInput.typeText("https://api.acme.test/v1")
+  fixture.app.mockInput.pressEnter()
+  await fixture.app.waitFor(() => fixture.app.renderer.currentFocusedEditor instanceof TextareaRenderable)
+
+  await fixture.app.mockInput.typeText("sk-test")
+  fixture.app.mockInput.pressEnter()
+  await fixture.app.waitFor(() => fixture.created.length === 1)
+
+  expect(fixture.created).toEqual([{ name: "Acme", baseURL: "https://api.acme.test/v1", apiKey: "sk-test" }])
+})

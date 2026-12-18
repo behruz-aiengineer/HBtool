@@ -158,6 +158,26 @@ export type VoiceModel = {
   readonly releaseDate: string
 }
 
+/**
+ * Text prices the catalog states explicitly, kept separately from normalized model costs: a missing
+ * price becomes a zero in `Model.Info.cost` and must never be read as evidence that a model is free.
+ */
+export interface Pricing {
+  readonly providerID: Provider.ID
+  /** Catalog base URLs for this provider, used to recognize an equivalent custom provider endpoint. */
+  readonly baseURLs: readonly string[]
+  readonly models: readonly {
+    readonly id: Model.ID
+    readonly input: Money.USDPerMillionTokens
+    readonly output: Money.USDPerMillionTokens
+  }[]
+}
+
+export type Normalized = {
+  readonly snapshots: readonly Snapshot[]
+  readonly pricing: readonly Pricing[]
+}
+
 export type Snapshot = {
   readonly info: Provider.Info
   readonly models: readonly Model.Info[]
@@ -232,7 +252,7 @@ const normalize = Effect.fnUntraced(function* (
       return [[id, ids]]
     }),
   )
-  const snapshots = Object.values(source).flatMap((value) => {
+  const parts = Object.values(source).flatMap((value) => {
     const item = Option.getOrUndefined(decodeProvider(value))
     if (!item || OPENAI_SUBSCRIPTIONS.includes(item.id)) return []
     const providerID = Provider.ID.make(item.id)
@@ -319,13 +339,39 @@ const normalize = Effect.fnUntraced(function* (
           ),
       ]
     })
+    const baseURLs = [...new Set([...(baseURL ? [baseURL] : []), ...sources.flatMap((source) => source.route.baseURL ?? [])])]
+    const modelsPriced = sources.flatMap(({ model, route }) => {
+      const text = perTokenText(model.cost)
+      if (!text) return []
+      return [
+        {
+          id: Model.ID.make(model.id),
+          input: text.input.price,
+          output: text.output.price,
+          ...(route.baseURL ? { baseURL: route.baseURL } : {}),
+        },
+      ]
+    })
+    const pricing: Pricing | undefined =
+      modelsPriced.length === 0
+        ? undefined
+        : {
+            providerID,
+            baseURLs: [...new Set([...baseURLs, ...modelsPriced.flatMap((item) => item.baseURL ?? [])])],
+            models: modelsPriced.map(({ id, input, output }) => ({ id, input, output })),
+          }
     return [
       {
-        info,
-        models,
-        ...(voices.length > 0 ? { voices } : {}),
-        environment: [...item.env],
-        ...(providerID === Provider.ID.openai && Object.keys(subscriptions).length > 0 ? { subscriptions } : {}),
+        snapshots: [
+          {
+            info,
+            models,
+            ...(voices.length > 0 ? { voices } : {}),
+            environment: [...item.env],
+            ...(providerID === Provider.ID.openai && Object.keys(subscriptions).length > 0 ? { subscriptions } : {}),
+          },
+        ],
+        ...(pricing ? { pricing: [pricing] } : {}),
       },
     ]
   })
@@ -339,7 +385,10 @@ const normalize = Effect.fnUntraced(function* (
     yield* Effect.logDebug("Skipped models.dev APIs with entrypoints this build doesn't have", {
       entrypoints: [...unknown],
     })
-  return snapshots as readonly Snapshot[]
+  return {
+    snapshots: parts.flatMap((part) => part.snapshots) as readonly Snapshot[],
+    pricing: parts.flatMap((part) => part.pricing ?? []),
+  } satisfies Normalized
 })
 
 // The service tiers models.dev names, slowest first. Any other tier counts as faster than the standard one.
@@ -492,7 +541,11 @@ function cacheWrite(cache: typeof CachePrices.Type | undefined) {
 // context tiers are otherwise kept as they are.
 function modeCost(model: SourceModel, base: Model.Info["cost"], name: string, mode: SourceMode): Model.Info["cost"] {
   const [baseDefault, ...baseTiers] = base
-  if (mode.cost) return [cost(mode.cost)[0], ...baseTiers]
+  if (!baseDefault) return []
+  if (mode.cost) {
+    const own = cost(mode.cost)
+    return own[0] ? [own[0], ...baseTiers] : []
+  }
   const tier = mode.service_tier ?? name
   // A tier's multiplier may only hold for some dates (an introductory price); the one for today is used.
   const today = new Date().toISOString().slice(0, 10)
@@ -612,6 +665,9 @@ function modelInfo(
     ...(COMPATIBLE.has(source.route.package) ? { provider: providerID } : {}),
     ...input.request?.settings,
   }
+  // Ambiguous Zen prices are unknown, not free. An empty cost list makes the HBtool policy fail closed.
+  const knownCost = input.cost !== undefined || perTokenText(model.cost) !== undefined
+  const prices = providerID === "opencode" && !knownCost ? [] : (input.cost ?? cost(model.cost))
   return {
     id,
     modelID: Model.ID.make(model.id),
@@ -632,7 +688,8 @@ function modelInfo(
     variants: [...(input.variants ?? [])],
     ...(input.speed ? { experimental: { speed: input.speed } } : {}),
     time: { released: released(model.release_date) },
-    cost: (input.cost ?? cost(model.cost)).map((item) => ({
+    // HBtool must not treat missing Zen price metadata as free. An empty list means unknown and is rejected.
+    cost: prices.map((item) => ({
       ...item,
       tier: item.tier && { ...item.tier },
       cache: { ...item.cache },
@@ -650,6 +707,8 @@ export { Event } from "@opencode/schema/models-dev"
 export interface Interface {
   /** `speeds` also lists each of a model's service tiers as a model of its own, marked as a speed of it. */
   readonly get: (recommended?: boolean, speeds?: boolean) => Effect.Effect<readonly Snapshot[]>
+  /** Explicitly declared text prices, for callers that must distinguish unknown prices from zero prices. */
+  readonly pricing?: () => Effect.Effect<readonly Pricing[]>
   readonly refresh: (force?: boolean) => Effect.Effect<void>
 }
 
@@ -682,8 +741,11 @@ const defaultSource = "https://models.opencode.ai"
 // The experimental v2 API, limited to the model types opencode keeps, with the hidden OpenAI subscription lists included.
 export const catalogPath = `/experimental/v2.0/api.json?type=${TYPES.join(",")}&include=${OPENAI_SUBSCRIPTIONS.join(",")}`
 
-export const decodeSnapshot = (text: string, recommended = false, speeds = false) =>
+export const decodeNormalized = (text: string, recommended = false, speeds = false) =>
   decodeCatalog(text).pipe(Effect.flatMap((catalog) => normalize(catalog, recommended, speeds)))
+
+export const decodeSnapshot = (text: string, recommended = false, speeds = false) =>
+  decodeNormalized(text, recommended, speeds).pipe(Effect.map((normalized) => normalized.snapshots))
 
 // Bundled snapshot of the catalog at `catalogPath`, committed at
 // packages/core/src/models-dev/snapshot.txt and refreshed via
@@ -692,15 +754,15 @@ export const decodeSnapshot = (text: string, recommended = false, speeds = false
 // flag value per isolate: the snapshot is a multi-MB module-level constant and one isolate can
 // host many runtimes (Cloudflare colocates Durable Object instances), so
 // per-runtime decoding would multiply the cost.
-const bundledCache = new Map<string, readonly Snapshot[]>()
-const bundledSnapshot = (recommended: boolean, speeds: boolean) =>
+const bundledCache = new Map<string, Normalized>()
+const bundledNormalized = (recommended: boolean, speeds: boolean) =>
   Effect.suspend(() => {
     const key = `${recommended}:${speeds}`
     const cached = bundledCache.get(key)
     return cached
       ? Effect.succeed(cached)
-      : decodeSnapshot(snapshotText, recommended, speeds).pipe(
-          Effect.tap((snapshot) => Effect.sync(() => bundledCache.set(key, snapshot))),
+      : decodeNormalized(snapshotText, recommended, speeds).pipe(
+          Effect.tap((normalized) => Effect.sync(() => bundledCache.set(key, normalized))),
         )
   })
 
@@ -827,9 +889,9 @@ export const layer = (options?: Options) =>
         const cached = options?.file ? undefined : yield* loadFromCache()
         if (cached) return yield* normalize(cached.catalog, recommended, speeds)
         // The bundled snapshot is the boot-time floor until the periodic fetch refreshes it.
-        const bundled = options?.snapshot === false ? undefined : yield* bundledSnapshot(recommended, speeds)
+        const bundled = options?.snapshot === false ? undefined : yield* bundledNormalized(recommended, speeds)
         if (bundled) return bundled
-        if (!fetch) return []
+        if (!fetch) return { snapshots: [], pricing: [] } satisfies Normalized
         const catalog = yield* lock.withPermit(
           Effect.gen(function* () {
             const stored = options?.file ? undefined : yield* loadFromCache()
@@ -845,7 +907,10 @@ export const layer = (options?: Options) =>
         [false, true].flatMap((recommended) => [false, true].map((speeds) => [recommended, speeds] as const)),
         ([recommended, speeds]) => Effect.cachedInvalidateWithTTL(populate(recommended, speeds), Duration.infinity),
       )
-      const get = (recommended = false, speeds = false) => caches[Number(recommended) * 2 + Number(speeds)][0]
+      const normalized = (recommended = false, speeds = false) => caches[Number(recommended) * 2 + Number(speeds)][0]
+      const get = (recommended = false, speeds = false) =>
+        normalized(recommended, speeds).pipe(Effect.map((value) => value.snapshots))
+      const pricing = () => normalized().pipe(Effect.map((value) => value.pricing))
 
       const refresh = Effect.fn("ModelsDev.refresh")(function* (force = false) {
         yield* lock
@@ -882,7 +947,7 @@ export const layer = (options?: Options) =>
         yield* Effect.forkScoped(refresh().pipe(Effect.repeat(Schedule.spaced(ttl)), Effect.ignore))
       }
 
-      return Service.of({ get, refresh })
+      return Service.of({ get, pricing, refresh })
     }),
   )
 

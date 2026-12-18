@@ -303,6 +303,12 @@ import type {
   ExperimentalPushSessionRemoveOutput,
   ExperimentalPushSettingsSetInput,
   ExperimentalPushSettingsSetOutput,
+  ExperimentalCustomProviderCreateInput,
+  ExperimentalCustomProviderCreateOutput,
+  ExperimentalCustomProviderRefreshInput,
+  ExperimentalCustomProviderRefreshOutput,
+  ExperimentalCustomProviderProbeInput,
+  ExperimentalCustomProviderProbeOutput,
   ShellListInput,
   ShellListOutput,
   ShellCreateInput,
@@ -1964,6 +1970,47 @@ export function make(options: ClientOptions) {
               requestOptions,
             ).then((value) => value.data),
         },
+      },
+      customProvider: {
+        create: (input: ExperimentalCustomProviderCreateInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalCustomProviderCreateOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/custom-provider/create`,
+              body: { name: input["name"], baseURL: input["baseURL"], apiKey: input["apiKey"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        refresh: (input: ExperimentalCustomProviderRefreshInput, requestOptions?: RequestOptions) =>
+          request<ExperimentalCustomProviderRefreshOutput>(
+            {
+              method: "POST",
+              path: `/api/experimental/custom-provider/refresh`,
+              body: { integrationID: input["integrationID"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
+        probe: (
+          input?: ExperimentalCustomProviderProbeInput,
+          requestOptions?: RequestOptions,
+        ): AsyncIterable<ExperimentalCustomProviderProbeOutput> =>
+          sse<ExperimentalCustomProviderProbeOutput>(
+            {
+              method: "GET",
+              path: `/api/experimental/custom-provider/probe`,
+              query: { location: input?.["location"] },
+              successStatus: 200,
+              declaredStatuses: [400, 401],
+              empty: false,
+            },
+            requestOptions,
+          ),
       },
       migration: {
         v1: {

@@ -36,6 +36,7 @@ import { DialogSelect } from "../ui/dialog-select"
 import { Link } from "../ui/link"
 import { useToast } from "../ui/toast"
 import { errorMessage } from "../util/error"
+import { DialogCustomProvider } from "./dialog-custom-provider"
 import {
   formInitialValues,
   formLabel,
@@ -68,7 +69,9 @@ const OAUTH_CODE = /[A-Z0-9]{4}-[A-Z0-9]{4,5}/
 
 // OpenCode Go connects through OpenCode, so it's only listed for people who already saved a Go key.
 export function integrationOptions(list: IntegrationInfo[]) {
-  return list
+  const customProviders = list.filter((i) => i.id.startsWith("custom-"))
+  const others = list
+    .filter((integration) => !integration.id.startsWith("custom-"))
     .filter((integration) => integration.id !== "opencode-go" || credentialConnections(integration).length > 0)
     .toSorted(
       (a, b) =>
@@ -76,6 +79,9 @@ export function integrationOptions(list: IntegrationInfo[]) {
         a.name.localeCompare(b.name) ||
         a.id.localeCompare(b.id),
     )
+  // Connected custom providers sit directly under the Custom Provider add row, sorted by name.
+  const sortedCustom = customProviders.toSorted((a, b) => a.name.localeCompare(b.name))
+  return [...sortedCustom, ...others]
 }
 
 export function connectMethods(integration: IntegrationInfo): ConnectMethod[] {
@@ -129,17 +135,19 @@ export function DialogIntegration(
   })
 
   const options = createMemo(() => {
-    return integrations().map((integration) => {
+    const items = integrations().map((integration) => {
       const methods = connectMethods(integration)
       const credentials = credentialConnections(integration)
+      const custom = integration.id.startsWith("custom-")
       let category = "Services"
       if (integration.id in INTEGRATION_PRIORITY) category = "Popular"
+      if (custom) category = "Custom providers"
       const status = integration.connections[0]?.status
       return {
         title: integration.name,
         value: integration.id,
-        description: methods.length === 0 ? "Environment only" : undefined,
-        footer: status ? "Sign in required →" : connectionSummary(integration) || undefined,
+        description: !custom && methods.length === 0 ? "Environment only" : undefined,
+        footer: status ? "Sign in required →" : custom ? connectionSummary(integration) || "Connected" : connectionSummary(integration) || undefined,
         footerColor: status ? theme.text.feedback.warning.base : undefined,
         category,
         disabled: methods.length === 0 && credentials.length === 0,
@@ -153,6 +161,22 @@ export function DialogIntegration(
         },
       }
     })
+    // The add row and the connected custom providers share a group so they stay first. Dialogs that
+    // target one integration (such as the MCP sign-in) must not offer to add a new provider.
+    return [
+      ...(props.integrationID === undefined
+        ? [
+            {
+              title: "CustomProvider",
+              value: "custom-provider",
+              description: "Add an OpenAI-compatible provider",
+              category: "Custom providers",
+              onSelect: () => openCustomProviderForm(dialog, props.onConnected),
+            },
+          ]
+        : []),
+      ...items,
+    ]
   })
 
   return (
@@ -337,6 +361,12 @@ function openMethod(
     return
   }
   void beginOAuth(integration, method, location, dialog, onConnected)
+}
+
+// The form mounts as a real component so it can read the TUI contexts; reading them in an option
+// callback runs outside Solid's owner and throws, which is why selecting this row did nothing.
+function openCustomProviderForm(dialog: ReturnType<typeof useDialog>, onConnected?: OnIntegrationConnected) {
+  dialog.replace(() => <DialogCustomProvider onConnected={onConnected} />)
 }
 
 async function beginExternal(

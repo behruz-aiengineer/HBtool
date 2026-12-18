@@ -14,13 +14,14 @@ const integration = (value: Partial<IntegrationInfo> & Pick<IntegrationInfo, "id
 })
 
 describe("integrationOptions", () => {
-  test("keeps popular integrations first and sorts the rest alphabetically", () => {
+  test("keeps connected custom providers first and sorts the rest", () => {
     expect(
       integrationOptions([
         integration({ id: "mistral", name: "Mistral" }),
         integration({ id: "openai", name: "OpenAI" }),
         integration({ id: "custom-z", name: "Zebra" }),
         integration({ id: "anthropic", name: "Anthropic" }),
+        integration({ id: "custom-a", name: "Alpha" }),
         integration({ id: "opencode", name: "OpenCode Zen" }),
         integration({
           id: "opencode-go",
@@ -28,7 +29,7 @@ describe("integrationOptions", () => {
           connections: [{ type: "credential", id: "go", label: "Go", method: "key" }],
         }),
       ]).map((item) => item.id),
-    ).toEqual(["opencode", "opencode-go", "openai", "anthropic", "mistral", "custom-z"])
+    ).toEqual(["custom-a", "custom-z", "opencode", "opencode-go", "openai", "anthropic", "mistral"])
   })
 
   test("hides OpenCode Go until a Go key is saved", () => {

@@ -6,6 +6,7 @@ import { Effect, Latch } from "effect"
 import { Service, type Endpoint } from "@opencode/client/effect/service"
 import { OpenCode, type SessionInfo } from "@opencode/client"
 import { Global } from "@opencode/util/global"
+import { APP_NAME } from "@opencode/util/brand"
 import { noTimeoutFetch } from "@opencode/util/no-timeout-fetch"
 import { ClipboardProvider, useClipboard } from "./context/clipboard"
 import { LogProvider, type LogSink } from "./context/log"
@@ -227,12 +228,14 @@ export const run = Effect.fn("Tui.run")(function* (input: TuiInput) {
     fetch: noTimeoutFetch,
   }
   const api = OpenCode.make(options)
-  const location = yield* Effect.tryPromise(() => api.file.list({ location: { directory: process.cwd() } })).pipe(
+  const launched = process.env.HBTOOL_LAUNCH_CWD
+  const callerDirectory = launched !== undefined && path.isAbsolute(launched) ? launched : process.cwd()
+  const location = yield* Effect.tryPromise(() => api.file.list({ location: { directory: callerDirectory } })).pipe(
     Effect.map((response) => response.location),
     Effect.catch(() => Effect.tryPromise(() => api.location.get())),
   )
   const directory = location.directory
-  const pluginDirectories = yield* Effect.promise(() => localPluginDirectories(process.cwd(), global.config))
+  const pluginDirectories = yield* Effect.promise(() => localPluginDirectories(callerDirectory, global.config))
   const handoff = input.terminalHandoff ? yield* Effect.promise(input.terminalHandoff) : undefined
   const managed = input.server.service
   const service = managed
@@ -660,18 +663,18 @@ function App() {
     if (!terminalTitleEnabled()) return
 
     if (route.data.type === "home") {
-      setTerminalTitle(renderer, "OpenCode")
+      setTerminalTitle(renderer, APP_NAME)
       return
     }
 
     if (route.data.type === "session") {
       const title = session?.title
       if (!title || isFallbackTitle(title)) {
-        setTerminalTitle(renderer, "OpenCode")
+        setTerminalTitle(renderer, APP_NAME)
         return
       }
 
-      setTerminalTitle(renderer, `OC | ${title.length > 40 ? title.slice(0, 37) + "…" : title}`)
+      setTerminalTitle(renderer, `HB | ${title.length > 40 ? title.slice(0, 37) + "…" : title}`)
       return
     }
 
@@ -924,9 +927,18 @@ function App() {
         title: "Switch model",
         suggested: true,
         category: "Agent",
-        slash: { name: "models" },
+        slash: { name: "models", aliases: ["model"] },
         run: () => {
           dialog.replace(() => <DialogModel />)
+        },
+      },
+      {
+        name: "model.probe",
+        title: "Check working free models",
+        category: "Agent",
+        slash: { name: "fw-models" },
+        run: () => {
+          dialog.replace(() => <DialogModel probe />)
         },
       },
       {

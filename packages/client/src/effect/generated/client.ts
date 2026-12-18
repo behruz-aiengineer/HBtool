@@ -297,6 +297,12 @@ import type {
   ExperimentalPushSessionRemoveOutput,
   ExperimentalPushSettingsSetInput,
   ExperimentalPushSettingsSetOutput,
+  ExperimentalCustomProviderCreateInput,
+  ExperimentalCustomProviderCreateOutput,
+  ExperimentalCustomProviderRefreshInput,
+  ExperimentalCustomProviderRefreshOutput,
+  ExperimentalCustomProviderProbeInput,
+  ExperimentalCustomProviderProbeOutput,
   ShellListInput,
   ShellListOutput,
   ShellCreateInput,
@@ -1895,6 +1901,33 @@ const EndpointExperimentalPushSettingsSet =
       ),
     )
 
+const EndpointExperimentalCustomProviderCreate =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalCustomProviderCreateInput) =>
+    preserveEffect<ExperimentalCustomProviderCreateOutput>()(
+      raw["customProvider.create"]({
+        payload: { name: input["name"], baseURL: input["baseURL"], apiKey: input["apiKey"] },
+      }).pipe(Effect.mapError(mapClientError)),
+    )
+
+const EndpointExperimentalCustomProviderRefresh =
+  (raw: RawClient["server.experimental"]) => (input: ExperimentalCustomProviderRefreshInput) =>
+    preserveEffect<ExperimentalCustomProviderRefreshOutput>()(
+      raw["customProvider.refresh"]({ payload: { integrationID: input["integrationID"] } }).pipe(
+        Effect.mapError(mapClientError),
+      ),
+    )
+
+const EndpointExperimentalCustomProviderProbe =
+  (raw: RawClient["server.experimental"]) => (input?: ExperimentalCustomProviderProbeInput) =>
+    preserveStream<ExperimentalCustomProviderProbeOutput>()(
+      Stream.unwrap(
+        raw["customProvider.probe"]({ query: { location: input?.["location"] } }).pipe(
+          Effect.mapError(mapClientError),
+          Effect.map((stream) => stream.pipe(Stream.mapError(mapClientError))),
+        ),
+      ),
+    )
+
 const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
   persistentPty: {
     read: EndpointExperimentalPersistentPtyRead(raw),
@@ -1943,6 +1976,11 @@ const adaptGroupExperimental = (raw: RawClient["server.experimental"]) => ({
     },
     session: { set: EndpointExperimentalPushSessionSet(raw), remove: EndpointExperimentalPushSessionRemove(raw) },
     settings: { set: EndpointExperimentalPushSettingsSet(raw) },
+  },
+  customProvider: {
+    create: EndpointExperimentalCustomProviderCreate(raw),
+    refresh: EndpointExperimentalCustomProviderRefresh(raw),
+    probe: EndpointExperimentalCustomProviderProbe(raw),
   },
 })
 
